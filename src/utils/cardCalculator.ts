@@ -74,32 +74,32 @@ export const BANK_MARKUP_PRESETS: Record<BankId, BankMarkupPreset> = {
   'city-bank': {
     nonUsdMarkupPct: 3.0,
     usdMarkupPct: 0.0,
-    note: '3.0% bank markup + 15% VAT on fee (0% no VAT on USD)',
+    note: '0.0% default on USD, 3.0% on other currencies (+ 15% VAT on fee)',
   },
   'eastern-bank': {
     nonUsdMarkupPct: 3.0,
     usdMarkupPct: 0.0,
-    note: '3.0% bank markup + 15% VAT on fee (0% no VAT on USD)',
+    note: '0.0% default on USD, 3.0% on other currencies (+ 15% VAT on fee)',
   },
   'ucb-bank': {
     nonUsdMarkupPct: 3.0,
     usdMarkupPct: 0.0,
-    note: '3.0% bank markup + 15% VAT on fee (0% no VAT on USD)',
+    note: '0.0% default on USD, 3.0% on other currencies (+ 15% VAT on fee)',
   },
   'brac-bank': {
     nonUsdMarkupPct: 3.0,
     usdMarkupPct: 0.0,
-    note: '3.0% bank markup + 15% VAT on fee (0% no VAT on USD)',
+    note: '0.0% default on USD, 3.0% on other currencies (+ 15% VAT on fee)',
   },
   'mtb-bank': {
     nonUsdMarkupPct: 3.0,
     usdMarkupPct: 0.0,
-    note: '3.0% bank markup + 15% VAT on fee (0% no VAT on USD)',
+    note: '0.0% default on USD, 3.0% on other currencies (+ 15% VAT on fee)',
   },
   'prime-bank': {
     nonUsdMarkupPct: 3.0,
     usdMarkupPct: 0.0,
-    note: '3.0% bank markup + 15% VAT on fee (0% no VAT on USD)',
+    note: '0.0% default on USD, 3.0% on other currencies (+ 15% VAT on fee)',
   },
 };
 
@@ -114,7 +114,6 @@ export function getPresetMarkupPct(bankId: BankId, currencyCode: string): number
 export interface CardCalculationResult {
   amount: number;
   marketRatePerUsd: number;
-  isCustomRate: boolean;
   baseUsd: number;
   baseMarkupPct: number;
   vatPct: number;
@@ -132,71 +131,48 @@ export function calculateCardPayment(params: {
   currency: string;
   markupPct: number | null;
   fxRates: Record<string, number> | null | undefined;
-  customRatePerUsd?: number | null;
-  isRateCustomized?: boolean;
   cardSettlementRate: number | null;
 }): CardCalculationResult | null {
-  const {
-    amount,
-    currency,
-    markupPct,
-    fxRates,
-    customRatePerUsd,
-    isRateCustomized = false,
-    cardSettlementRate,
-  } = params;
+  const { amount, currency, markupPct, fxRates, cardSettlementRate } = params;
   if (amount === null || !Number.isFinite(amount) || amount <= 0) {
     return null;
   }
 
-  let marketRatePerUsd: number | null = null;
-  let usingCustomRate = false;
-
-  if (currency === 'USD') {
-    marketRatePerUsd = 1;
-  } else if (isRateCustomized) {
-    if (
-      customRatePerUsd !== null &&
-      customRatePerUsd !== undefined &&
-      Number.isFinite(customRatePerUsd) &&
-      customRatePerUsd > 0
-    ) {
-      marketRatePerUsd = customRatePerUsd;
-      usingCustomRate = true;
-    } else {
-      return null;
-    }
-  } else if (fxRates && typeof fxRates[currency] === 'number') {
-    marketRatePerUsd = fxRates[currency];
-  }
+  const marketRatePerUsd =
+    currency === 'USD'
+      ? 1
+      : currency === 'BDT'
+        ? cardSettlementRate !== null && Number.isFinite(cardSettlementRate) && cardSettlementRate > 0
+          ? cardSettlementRate
+          : null
+        : fxRates && typeof fxRates[currency] === 'number'
+          ? fxRates[currency]
+          : null;
 
   if (marketRatePerUsd === null || !Number.isFinite(marketRatePerUsd) || marketRatePerUsd <= 0) {
     return null;
   }
 
-  const isUsd = currency === 'USD';
-  const baseMarkupPct = isUsd
-    ? 0
-    : markupPct !== null && Number.isFinite(markupPct) && markupPct >= 0
-      ? markupPct
-      : 0;
-  const vatPct = isUsd ? 0 : baseMarkupPct * BANK_FEE_VAT_RATE;
+  const baseMarkupPct =
+    markupPct !== null && Number.isFinite(markupPct) && markupPct >= 0 ? markupPct : 0;
+  const vatPct = baseMarkupPct * BANK_FEE_VAT_RATE;
   const effectiveMarkupPct = baseMarkupPct + vatPct;
 
   const baseUsd = amount / marketRatePerUsd;
   const baseMarkupUsd = baseUsd * (baseMarkupPct / 100);
-  const vatUsd = isUsd ? 0 : baseMarkupUsd * BANK_FEE_VAT_RATE;
+  const vatUsd = baseMarkupUsd * BANK_FEE_VAT_RATE;
   const markupUsd = baseMarkupUsd + vatUsd;
   const totalUsd = baseUsd + markupUsd;
   const bdtAmount =
-    cardSettlementRate !== null && Number.isFinite(cardSettlementRate) && cardSettlementRate > 0
-      ? totalUsd * cardSettlementRate
-      : null;
+    currency === 'BDT'
+      ? amount + (amount * (baseMarkupPct / 100)) + (amount * (baseMarkupPct / 100) * BANK_FEE_VAT_RATE)
+      : cardSettlementRate !== null && Number.isFinite(cardSettlementRate) && cardSettlementRate > 0
+        ? totalUsd * cardSettlementRate
+        : null;
 
   return {
     amount,
     marketRatePerUsd,
-    isCustomRate: usingCustomRate,
     baseUsd,
     baseMarkupPct,
     vatPct,

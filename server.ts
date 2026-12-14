@@ -67,7 +67,7 @@ const TARGET_BANKS: BankMeta[] = [
     name: 'BRAC Bank',
     fullName: 'BRAC Bank PLC',
     shortCode: 'BRAC',
-    officialRateUrl: 'https://www.bracbank.com/en/page/rates-money-market',
+    officialRateUrl: 'https://www.bracbank.com/en/page/money-exchange-rate',
   },
   {
     id: 'mtb-bank',

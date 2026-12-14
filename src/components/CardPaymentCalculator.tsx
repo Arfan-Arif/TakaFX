@@ -1,8 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
-import { AlertCircle, ExternalLink, RotateCcw } from 'lucide-react';
+import { AlertCircle, CornerDownRight, ExternalLink, RotateCcw } from 'lucide-react';
 import type { BankId, BankRate, CardNetwork, FxRatesResponse } from '../types/rates';
 import {
-  BANK_FEE_VAT_RATE,
   calculateCardPayment,
   CARD_NETWORKS,
   getPresetMarkupPct,
@@ -35,6 +34,10 @@ function formatPct(pct: number): string {
   return Math.round(pct * 10) === pct * 10 ? pct.toFixed(1) : pct.toFixed(2);
 }
 
+function formatCleanPct(pct: number): string {
+  return Number(pct.toFixed(2)).toString();
+}
+
 function sanitizeDecimalInput(raw: string): string {
   const stripped = raw.replace(/[^0-9.]/g, '');
   const firstDot = stripped.indexOf('.');
@@ -54,8 +57,6 @@ export function CardPaymentCalculator({
   const [selectedNetwork, setSelectedNetwork] = useState<CardNetwork>('mastercard');
   const [currency, setCurrency] = useState<string>('JPY');
   const [amountInput, setAmountInput] = useState<string>('1000');
-  const [customRateInput, setCustomRateInput] = useState<string>('');
-  const [isRateCustomized, setIsRateCustomized] = useState<boolean>(false);
   const [markupInput, setMarkupInput] = useState<string>('3.0');
   const [isMarkupCustomized, setIsMarkupCustomized] = useState<boolean>(false);
 
@@ -81,17 +82,12 @@ export function CardPaymentCalculator({
 
   const presetMarkup = getPresetMarkupPct(selectedBankId, currency);
 
-  // Sync base markup input to 3.0% (non-USD) unless user entered a custom percentage
+  // Sync base markup input to bank preset (0.0% for USD, 3.0% for others) unless customized
   useEffect(() => {
-    if (currency === 'USD') {
-      setMarkupInput('0.0');
-      setIsMarkupCustomized(false);
-      return;
-    }
     if (!isMarkupCustomized) {
       setMarkupInput(formatPct(presetMarkup));
     }
-  }, [currency, presetMarkup, isMarkupCustomized]);
+  }, [presetMarkup, isMarkupCustomized]);
 
   const availableCurrencies = useMemo(() => {
     if (!activeRates) return MAJOR_CURRENCIES;
@@ -116,20 +112,6 @@ export function CardPaymentCalculator({
     return typeof rate === 'number' && Number.isFinite(rate) && rate > 0 ? rate : null;
   }, [currency, activeRates]);
 
-  // Sync displayed FX rate to the active network's live rate when not manually customized
-  useEffect(() => {
-    if (currency === 'USD') {
-      setCustomRateInput('1.0000');
-      setIsRateCustomized(false);
-      return;
-    }
-    if (!isRateCustomized) {
-      setCustomRateInput(
-        activeNetworkRate !== null ? formatFxRatio(activeNetworkRate, currency) : ''
-      );
-    }
-  }, [currency, activeNetworkRate, isRateCustomized]);
-
   const selectedBank = banks.find((b) => b.id === selectedBankId) ?? banks[0] ?? null;
 
   const parsedAmount = useMemo(() => {
@@ -138,22 +120,12 @@ export function CardPaymentCalculator({
     return Number.isFinite(n) && n > 0 ? n : null;
   }, [amountInput]);
 
-  const parsedCustomRate = useMemo(() => {
-    if (!customRateInput.trim()) return null;
-    const n = Number.parseFloat(customRateInput);
-    return Number.isFinite(n) && n > 0 ? n : null;
-  }, [customRateInput]);
-
   const parsedBaseMarkup = useMemo(() => {
-    if (currency === 'USD') return 0;
     if (!markupInput.trim()) return 0;
     const n = Number.parseFloat(markupInput);
     if (!Number.isFinite(n) || n < 0) return 0;
     return Math.min(n, 25);
-  }, [currency, markupInput]);
-
-  const effectiveMarkupPreview =
-    currency === 'USD' ? 0 : parsedBaseMarkup * (1 + BANK_FEE_VAT_RATE);
+  }, [markupInput]);
 
   const calculation = useMemo(
     () =>
@@ -162,19 +134,9 @@ export function CardPaymentCalculator({
         currency,
         markupPct: parsedBaseMarkup,
         fxRates: activeRates,
-        customRatePerUsd: parsedCustomRate,
-        isRateCustomized,
         cardSettlementRate: selectedBank?.cardSettlementRate ?? null,
       }),
-    [
-      parsedAmount,
-      currency,
-      parsedBaseMarkup,
-      activeRates,
-      parsedCustomRate,
-      isRateCustomized,
-      selectedBank,
-    ]
+    [parsedAmount, currency, parsedBaseMarkup, activeRates, selectedBank]
   );
 
   const bankOptions = useMemo<SelectOption<BankId>[]>(
@@ -192,15 +154,11 @@ export function CardPaymentCalculator({
 
   const networkOptions = useMemo<SelectOption<CardNetwork>[]>(
     () =>
-      CARD_NETWORKS.map((network) => {
-        const snap = fxData?.networks?.[network.id];
-        return {
-          value: network.id,
-          label: network.name,
-          secondary: snap?.rateDate ?? undefined,
-        };
-      }),
-    [fxData]
+      CARD_NETWORKS.map((network) => ({
+        value: network.id,
+        label: network.name,
+      })),
+    []
   );
 
   const currencyOptions = useMemo<SelectOption<string>[]>(
@@ -248,40 +206,30 @@ export function CardPaymentCalculator({
   }
 
   const activeFeedSummary = activeNetworkSnapshot
-    ? `${activeNetworkSnapshot.provider} · ${activeNetworkSnapshot.rateDate}`
+    ? activeNetworkSnapshot.provider
     : fxData
       ? fxData.provider
       : null;
-
-  const rateSourceLabel = calculation?.isCustomRate
-    ? `Manual ${networkMeta.shortName} rate`
-    : activeNetworkSnapshot
-      ? `${networkMeta.shortName} · ${activeNetworkSnapshot.rateDate}`
-      : 'Market FX';
 
   return (
     <section
       aria-label="Card payment calculator"
       className="border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 rounded-xl p-5 sm:p-6"
     >
-      <div className="flex flex-wrap items-baseline justify-between gap-2 mb-5">
+      <div className="flex items-center justify-between gap-2 mb-5">
         <h2 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
           Card Payment Calculator
         </h2>
-        <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
-          {activeFeedSummary ? (
-            <span>{activeFeedSummary}</span>
-          ) : fxError ? (
-            <button
-              type="button"
-              onClick={onRetryFx}
-              className="inline-flex items-center gap-1.5 text-red-700 dark:text-red-400 hover:underline font-medium"
-            >
-              <AlertCircle className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>FX feed unavailable · Retry</span>
-            </button>
-          ) : null}
-        </div>
+        {fxError && (
+          <button
+            type="button"
+            onClick={onRetryFx}
+            className="inline-flex items-center gap-1.5 text-xs text-red-700 dark:text-red-400 hover:underline font-medium"
+          >
+            <AlertCircle className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>FX feed unavailable · Retry</span>
+          </button>
+        )}
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -299,10 +247,7 @@ export function CardPaymentCalculator({
           label="Card Network"
           value={selectedNetwork}
           options={networkOptions}
-          onChange={(next) => {
-            setSelectedNetwork(next);
-            setIsRateCustomized(false);
-          }}
+          onChange={setSelectedNetwork}
           placeholder="Select network"
         />
 
@@ -311,11 +256,7 @@ export function CardPaymentCalculator({
           label="Currency"
           value={currency}
           options={currencyOptions}
-          onChange={(nextCurrency) => {
-            setCurrency(nextCurrency);
-            setIsRateCustomized(false);
-            setCustomRateInput('');
-          }}
+          onChange={setCurrency}
           placeholder="Select currency"
         />
 
@@ -340,67 +281,31 @@ export function CardPaymentCalculator({
               className="w-full min-h-[40px] pl-12 pr-3 py-2 font-mono text-sm tabular-nums text-right bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-800 rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 transition-colors"
             />
           </div>
+          <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 px-0.5">
+            <span className="font-mono tabular-nums">
+              {currency === 'USD'
+                ? '1 USD = 1.0000 USD'
+                : currency === 'BDT'
+                  ? selectedBank !== null && selectedBank.cardSettlementRate !== null
+                    ? `1 USD = ${formatFxRatio(selectedBank.cardSettlementRate, 'BDT')} BDT`
+                    : '1 USD = 1.0000 BDT'
+                  : activeNetworkRate !== null
+                    ? `1 USD = ${formatFxRatio(activeNetworkRate, currency)} ${currency}`
+                    : '—'}
+            </span>
+            <a
+              href={currency === 'BDT' ? (selectedBank?.officialRateUrl ?? networkMeta.calculatorUrl) : networkMeta.calculatorUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 font-medium text-emerald-700 dark:text-emerald-400 hover:underline shrink-0"
+            >
+              <span>{currency === 'BDT' ? (selectedBank?.name ?? 'Bank') : networkMeta.name}</span>
+              <ExternalLink className="w-3 h-3" aria-hidden="true" />
+            </a>
+          </div>
         </div>
 
-        <div className="space-y-1.5">
-          <div className="flex items-center justify-between gap-2">
-            <label
-              htmlFor="calc-network-rate"
-              className="block text-xs font-medium text-slate-600 dark:text-slate-400 truncate"
-            >
-              {networkMeta.shortName} Rate (1 USD =)
-            </label>
-            <div className="flex items-center gap-2 shrink-0">
-              {currency !== 'USD' && isRateCustomized && (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsRateCustomized(false);
-                      setCustomRateInput(
-                        activeNetworkRate !== null ? formatFxRatio(activeNetworkRate, currency) : ''
-                      );
-                    }}
-                    className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700 dark:text-emerald-400 hover:underline whitespace-nowrap shrink-0"
-                  >
-                    <RotateCcw className="w-3 h-3" aria-hidden="true" />
-                    <span>Reset</span>
-                  </button>
-                  <span className="text-slate-300 dark:text-slate-700" aria-hidden="true">
-                    ·
-                  </span>
-                </>
-              )}
-              <a
-                href={networkMeta.calculatorUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-emerald-700 dark:hover:text-emerald-400 hover:underline whitespace-nowrap shrink-0"
-              >
-                <span>{networkMeta.calculatorLabel}</span>
-                <ExternalLink className="w-3 h-3" aria-hidden="true" />
-              </a>
-            </div>
-          </div>
-          <div className="relative flex items-center">
-            <input
-              id="calc-network-rate"
-              type="text"
-              inputMode="decimal"
-              disabled={currency === 'USD'}
-              value={currency === 'USD' ? '1.0000' : customRateInput}
-              placeholder={currency === 'USD' ? '1.0000' : 'Enter rate'}
-              onChange={(e) => {
-                setIsRateCustomized(true);
-                setCustomRateInput(sanitizeDecimalInput(e.target.value));
-              }}
-              className="w-full min-h-[40px] pl-3 pr-12 py-2 font-mono text-sm tabular-nums text-right bg-white dark:bg-slate-950 disabled:bg-slate-50 dark:disabled:bg-slate-900/60 text-slate-900 dark:text-slate-100 disabled:text-slate-500 dark:disabled:text-slate-400 border border-slate-200 dark:border-slate-800 rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 transition-colors"
-            />
-            <span className="absolute right-3 font-mono text-xs font-medium text-slate-400 dark:text-slate-500 pointer-events-none select-none">
-              {currency}
-            </span>
-          </div>
-        </div>
+
 
         <div className="space-y-1.5">
           <div className="flex items-center justify-between gap-2">
@@ -411,33 +316,25 @@ export function CardPaymentCalculator({
               Bank Markup Fee
             </label>
             <div className="flex items-center gap-2 shrink-0 text-xs">
-              {currency === 'USD' ? (
-                <span className="font-mono text-slate-400 dark:text-slate-500 whitespace-nowrap">
-                  Locked 0% · No VAT
-                </span>
-              ) : (
+              <span className="font-mono tabular-nums text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                +15% VAT
+              </span>
+              {isMarkupCustomized && (
                 <>
-                  <span className="font-mono tabular-nums text-slate-500 dark:text-slate-400 whitespace-nowrap">
-                    +15% VAT = {formatPct(effectiveMarkupPreview)}%
+                  <span className="text-slate-300 dark:text-slate-700" aria-hidden="true">
+                    ·
                   </span>
-                  {isMarkupCustomized && (
-                    <>
-                      <span className="text-slate-300 dark:text-slate-700" aria-hidden="true">
-                        ·
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setIsMarkupCustomized(false);
-                          setMarkupInput(formatPct(presetMarkup));
-                        }}
-                        className="inline-flex items-center gap-1 font-medium text-emerald-700 dark:text-emerald-400 hover:underline whitespace-nowrap shrink-0"
-                      >
-                        <RotateCcw className="w-3 h-3" aria-hidden="true" />
-                        <span>Reset</span>
-                      </button>
-                    </>
-                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsMarkupCustomized(false);
+                      setMarkupInput(formatPct(presetMarkup));
+                    }}
+                    className="inline-flex items-center gap-1 font-medium text-emerald-700 dark:text-emerald-400 hover:underline whitespace-nowrap shrink-0"
+                  >
+                    <RotateCcw className="w-3 h-3" aria-hidden="true" />
+                    <span>Reset</span>
+                  </button>
                 </>
               )}
             </div>
@@ -447,14 +344,13 @@ export function CardPaymentCalculator({
               id="calc-markup"
               type="text"
               inputMode="decimal"
-              disabled={currency === 'USD'}
-              value={currency === 'USD' ? '0.0' : markupInput}
+              value={markupInput}
               placeholder="0.0"
               onChange={(e) => {
                 setIsMarkupCustomized(true);
                 setMarkupInput(sanitizeDecimalInput(e.target.value));
               }}
-              className="w-full min-h-[40px] pl-3 pr-8 py-2 font-mono text-sm tabular-nums text-right bg-white dark:bg-slate-950 disabled:bg-slate-50 dark:disabled:bg-slate-900/60 text-slate-900 dark:text-slate-100 disabled:text-slate-500 dark:disabled:text-slate-400 border border-slate-200 dark:border-slate-800 rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 transition-colors"
+              className="w-full min-h-[40px] pl-3 pr-8 py-2 font-mono text-sm tabular-nums text-right bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-800 rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 transition-colors"
             />
             <span className="absolute right-3 font-mono text-xs font-medium text-slate-400 dark:text-slate-500 pointer-events-none select-none">
               %
@@ -463,74 +359,70 @@ export function CardPaymentCalculator({
         </div>
       </div>
 
-      <div className="pt-5 mt-5 border-t border-slate-200 dark:border-slate-800 flex flex-col md:flex-row md:items-end justify-between gap-5">
-        <div className="space-y-1 text-xs sm:text-sm text-slate-500 dark:text-slate-400">
-          {calculation ? (
-            <>
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 font-mono tabular-nums text-slate-700 dark:text-slate-300">
-                <span>Base {formatMoney(calculation.baseUsd, '$')}</span>
-                <span aria-hidden="true">+</span>
-                {currency === 'USD' ? (
-                  <span>0% fee (no VAT on USD)</span>
-                ) : (
-                  <span>
-                    {formatPct(calculation.baseMarkupPct)}% fee (
-                    {formatMoney(calculation.baseMarkupUsd, '$')}) + 15% VAT (
-                    {formatMoney(calculation.vatUsd, '$')}) ={' '}
-                    {formatPct(calculation.effectiveMarkupPct)}%
-                  </span>
-                )}
-              </div>
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
-                {currency !== 'USD' && (
-                  <>
-                    <span>
-                      1 USD = {formatFxRatio(calculation.marketRatePerUsd, currency)} {currency} (
-                      {rateSourceLabel})
-                    </span>
-                    <span aria-hidden="true">·</span>
-                  </>
-                )}
-                <span>
-                  {selectedBank?.name ?? 'Bank'} card rate:{' '}
-                  {calculation.cardSettlementRate !== null
-                    ? `৳${calculation.cardSettlementRate.toFixed(2)}`
-                    : 'Unavailable'}
+      <div className="pt-5 mt-5 border-t border-dashed border-slate-200 dark:border-slate-800">
+        {calculation ? (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-5 md:gap-10 items-end">
+            <div className="text-sm">
+              <div className="py-2 flex items-center justify-between gap-4 border-b border-slate-100 dark:border-slate-800/80">
+                <span className="text-slate-600 dark:text-slate-400">Base Price</span>
+                <span className="font-mono font-medium tabular-nums text-slate-900 dark:text-slate-100">
+                  {formatMoney(calculation.baseUsd, '$')}
                 </span>
               </div>
-            </>
-          ) : fxError && !isRateCustomized ? (
-            <span className="text-red-700 dark:text-red-400">
-              Live FX unavailable—enter the rate from {networkMeta.calculatorLabel} above or retry.
-            </span>
-          ) : (
-            <span>
-              Enter a valid amount and FX rate above zero to calculate USD and BDT totals.
-            </span>
-          )}
-        </div>
-
-        <div className="flex flex-wrap items-end gap-8 shrink-0">
-          <div className="text-left md:text-right">
-            <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
-              {currency === 'USD' ? 'USD Amount' : 'USD Amount (with fee + VAT)'}
+              <div className="pt-2 pb-1">
+                <div className="flex items-center justify-between gap-4">
+                  <span className="text-slate-600 dark:text-slate-400">
+                    Markup Fee ({formatCleanPct(calculation.baseMarkupPct)}%)
+                  </span>
+                  <span className="font-mono font-medium tabular-nums text-slate-900 dark:text-slate-100">
+                    {formatMoney(calculation.baseMarkupUsd, '$')}
+                  </span>
+                </div>
+                <div className="mt-1.5 ml-2 pl-3 border-l-2 border-slate-200 dark:border-slate-700/80 flex items-center justify-between gap-4 text-xs">
+                  <span className="inline-flex items-center gap-1.5 text-slate-500 dark:text-slate-400">
+                    <CornerDownRight
+                      className="w-3 h-3 text-slate-400 dark:text-slate-500 shrink-0"
+                      aria-hidden="true"
+                    />
+                    <span>VAT (15%)</span>
+                  </span>
+                  <span className="font-mono font-medium tabular-nums text-slate-700 dark:text-slate-300">
+                    {formatMoney(calculation.vatUsd, '$')}
+                  </span>
+                </div>
+              </div>
             </div>
-            <div className="font-mono text-xl sm:text-2xl font-semibold tabular-nums text-slate-900 dark:text-slate-100 mt-0.5">
-              {calculation ? formatMoney(calculation.totalUsd, '$') : '—'}
+
+            <div className="pt-3 md:pt-0 border-t border-dashed border-slate-200 dark:border-slate-800 md:border-t-0 divide-y divide-slate-100 dark:divide-slate-800/80">
+              <div className="py-2 flex items-baseline justify-between gap-4">
+                <span className="text-sm font-medium text-slate-600 dark:text-slate-400">
+                  Total USD
+                </span>
+                <span className="font-mono text-lg sm:text-xl font-semibold tabular-nums text-slate-900 dark:text-slate-100">
+                  {formatMoney(calculation.totalUsd, '$')}
+                </span>
+              </div>
+              <div className="pt-2.5 pb-1 flex items-baseline justify-between gap-4">
+                <span className="text-sm font-medium text-slate-700 dark:text-slate-300">
+                  Equivalent BDT ({selectedBank?.name ?? 'Bank'})
+                </span>
+                <span className="font-mono text-xl sm:text-2xl font-bold tabular-nums text-emerald-700 dark:text-emerald-400">
+                  {calculation.bdtAmount !== null ? formatMoney(calculation.bdtAmount, '৳') : '—'}
+                </span>
+              </div>
             </div>
           </div>
-
-          <div className="text-left md:text-right">
-            <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
-              Equivalent BDT ({selectedBank?.name ?? 'Bank'})
-            </div>
-            <div className="font-mono text-xl sm:text-2xl font-bold tabular-nums text-emerald-700 dark:text-emerald-400 mt-0.5">
-              {calculation && calculation.bdtAmount !== null
-                ? formatMoney(calculation.bdtAmount, '৳')
-                : '—'}
-            </div>
+        ) : (
+          <div className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
+            {fxError ? (
+              <span className="text-red-700 dark:text-red-400">
+                Live FX unavailable—retry to load conversion rates.
+              </span>
+            ) : (
+              <span>Enter a valid amount above zero to calculate USD and BDT totals.</span>
+            )}
           </div>
-        </div>
+        )}
       </div>
     </section>
   );
