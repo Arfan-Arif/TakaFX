@@ -1,0 +1,6 @@
+{
+  "name": "TakaFX",
+  "description": "Everyday USD card settlement and cash buy/sell exchange rate tracker for City Bank, Eastern Bank, UCB Bank, and BRAC Bank.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
