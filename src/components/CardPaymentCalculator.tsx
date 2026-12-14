@@ -56,7 +56,7 @@ export function CardPaymentCalculator({
   const [selectedBankId, setSelectedBankId] = useState<BankId>('city-bank');
   const [selectedNetwork, setSelectedNetwork] = useState<CardNetwork>('mastercard');
   const [currency, setCurrency] = useState<string>('USD');
-  const [amountInput, setAmountInput] = useState<string>('1000');
+  const [amountInput, setAmountInput] = useState<string>('1');
   const [markupInput, setMarkupInput] = useState<string>('3.0');
   const [isMarkupCustomized, setIsMarkupCustomized] = useState<boolean>(false);
 
