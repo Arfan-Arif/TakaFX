@@ -151,37 +151,18 @@ export default function App() {
       id="top"
       className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 transition-colors duration-150"
     >
-      <Header onRefresh={handleRefreshAll} isRefreshing={isRefreshing} />
+      <Header
+        onRefresh={handleRefreshAll}
+        isRefreshing={isRefreshing}
+        themeMode={themeMode}
+        onToggleTheme={() =>
+          setThemeMode((prev) =>
+            prev === 'auto' ? 'light' : prev === 'light' ? 'dark' : 'auto'
+          )
+        }
+      />
 
       <main className="max-w-[800px] mx-auto px-4 sm:px-6 py-8 sm:py-12 space-y-6">
-        <div className="flex items-center justify-end">
-          <button
-            type="button"
-            onClick={() =>
-              setThemeMode((prev) =>
-                prev === 'auto' ? 'light' : prev === 'light' ? 'dark' : 'auto'
-              )
-            }
-            aria-label={`Theme: ${
-              themeMode === 'auto' ? 'Auto' : themeMode === 'light' ? 'Light' : 'Dark'
-            }. Click to switch to ${
-              themeMode === 'auto' ? 'Light' : themeMode === 'light' ? 'Dark' : 'Auto'
-            } mode.`}
-            title={`Theme: ${
-              themeMode === 'auto' ? 'Auto (System)' : themeMode === 'light' ? 'Light' : 'Dark'
-            }`}
-            className="p-2.5 min-h-[40px] min-w-[40px] flex items-center justify-center border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-50 rounded-lg transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
-          >
-            {themeMode === 'auto' ? (
-              <Monitor className="w-4 h-4" aria-hidden="true" />
-            ) : themeMode === 'light' ? (
-              <Sun className="w-4 h-4" aria-hidden="true" />
-            ) : (
-              <Moon className="w-4 h-4" aria-hidden="true" />
-            )}
-          </button>
-        </div>
-
         <CardPaymentCalculator
           banks={banks}
           fxData={fxData}
@@ -190,6 +171,8 @@ export default function App() {
           fxError={fxError}
           onRetryFx={() => loadFxRates(true)}
         />
+
+        <SourcesFooter sources={data?.sources ?? []} />
       </main>
     </div>
   );
