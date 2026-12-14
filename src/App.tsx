@@ -144,13 +144,6 @@ export default function App() {
     }
   }, [isDark, themeMode]);
 
-  const formattedUpdatedTime = data?.fetchedAt
-    ? new Date(data.fetchedAt).toLocaleTimeString([], {
-        hour: '2-digit',
-        minute: '2-digit',
-      })
-    : null;
-
   const banks = data?.banks ?? [];
 
   return (
@@ -160,35 +153,8 @@ export default function App() {
     >
       <Header onRefresh={handleRefreshAll} isRefreshing={isRefreshing} />
 
-      <main className="max-w-[1040px] mx-auto px-4 sm:px-6 py-8 sm:py-10 space-y-6">
-        <section className="flex items-end justify-between gap-4">
-          <div className="space-y-2 min-w-0">
-            <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-50 text-balance">
-              USD Card Settlement & Cash Rates
-            </h1>
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs sm:text-sm text-slate-500 dark:text-slate-400">
-              <span>1 USD in BDT (৳)</span>
-              <span aria-hidden="true">·</span>
-              <span>City Bank</span>
-              <span aria-hidden="true">·</span>
-              <span>Eastern Bank</span>
-              <span aria-hidden="true">·</span>
-              <span>UCB Bank</span>
-              <span aria-hidden="true">·</span>
-              <span>BRAC Bank</span>
-              <span aria-hidden="true">·</span>
-              <span>MTB Bank</span>
-              <span aria-hidden="true">·</span>
-              <span>Prime Bank</span>
-              {formattedUpdatedTime && (
-                <>
-                  <span aria-hidden="true">·</span>
-                  <span className="font-mono">Checked {formattedUpdatedTime}</span>
-                </>
-              )}
-            </div>
-          </div>
-
+      <main className="max-w-[800px] mx-auto px-4 sm:px-6 py-8 sm:py-12 space-y-6">
+        <div className="flex items-center justify-end">
           <button
             type="button"
             onClick={() =>
@@ -214,32 +180,7 @@ export default function App() {
               <Moon className="w-4 h-4" aria-hidden="true" />
             )}
           </button>
-        </section>
-
-        {error && (
-          <div
-            role="alert"
-            className="border border-red-200 dark:border-red-900/60 bg-red-50 dark:bg-red-950/30 rounded-xl p-4 flex flex-wrap items-center justify-between gap-4"
-          >
-            <div className="flex items-start gap-3 text-sm text-red-800 dark:text-red-200">
-              <AlertCircle
-                className="w-5 h-5 shrink-0 mt-0.5 text-red-600 dark:text-red-400"
-                aria-hidden="true"
-              />
-              <div>
-                <p className="font-medium">Live rate retrieval encountered an error</p>
-                <p className="text-xs text-red-700 dark:text-red-300 mt-0.5">{error}</p>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => loadRates(true)}
-              className="px-4 py-2 text-xs font-medium text-white bg-red-700 hover:bg-red-800 rounded-lg transition-colors whitespace-nowrap shrink-0"
-            >
-              Retry Fetch
-            </button>
-          </div>
-        )}
+        </div>
 
         <CardPaymentCalculator
           banks={banks}
@@ -249,12 +190,6 @@ export default function App() {
           fxError={fxError}
           onRetryFx={() => loadFxRates(true)}
         />
-
-        {(banks.length > 0 || isLoading) && (
-          <RatesTable banks={banks} isLoading={isLoading} />
-        )}
-
-        <SourcesFooter sources={data?.sources ?? []} />
       </main>
     </div>
   );

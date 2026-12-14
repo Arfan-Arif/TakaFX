@@ -45,23 +45,23 @@ export interface CurrencyOption {
 }
 
 export const MAJOR_CURRENCIES: CurrencyOption[] = [
+  { code: 'USD', name: 'US Dollar', symbol: '$', group: 'top' },
   { code: 'BDT', name: 'Bangladeshi Taka', symbol: '৳', group: 'top' },
   { code: 'JPY', name: 'Japanese Yen', symbol: '¥', group: 'top' },
-  { code: 'USD', name: 'US Dollar', symbol: '$', group: 'top' },
   { code: 'EUR', name: 'Euro', symbol: '€', group: 'top' },
   { code: 'GBP', name: 'British Pound', symbol: '£', group: 'top' },
-  { code: 'SGD', name: 'Singapore Dollar', symbol: 'S$', group: 'other' },
   { code: 'AED', name: 'UAE Dirham', symbol: 'AED', group: 'other' },
   { code: 'AUD', name: 'Australian Dollar', symbol: 'A$', group: 'other' },
   { code: 'CAD', name: 'Canadian Dollar', symbol: 'C$', group: 'other' },
-  { code: 'INR', name: 'Indian Rupee', symbol: '₹', group: 'other' },
-  { code: 'MYR', name: 'Malaysian Ringgit', symbol: 'RM', group: 'other' },
-  { code: 'THB', name: 'Thai Baht', symbol: '฿', group: 'other' },
   { code: 'CHF', name: 'Swiss Franc', symbol: 'CHF', group: 'other' },
   { code: 'CNY', name: 'Chinese Yuan', symbol: '¥', group: 'other' },
-  { code: 'SAR', name: 'Saudi Riyal', symbol: 'SAR', group: 'other' },
   { code: 'HKD', name: 'Hong Kong Dollar', symbol: 'HK$', group: 'other' },
+  { code: 'INR', name: 'Indian Rupee', symbol: '₹', group: 'other' },
   { code: 'KRW', name: 'South Korean Won', symbol: '₩', group: 'other' },
+  { code: 'MYR', name: 'Malaysian Ringgit', symbol: 'RM', group: 'other' },
+  { code: 'SAR', name: 'Saudi Riyal', symbol: 'SAR', group: 'other' },
+  { code: 'SGD', name: 'Singapore Dollar', symbol: 'S$', group: 'other' },
+  { code: 'THB', name: 'Thai Baht', symbol: '฿', group: 'other' },
 ];
 
 export interface BankMarkupPreset {
