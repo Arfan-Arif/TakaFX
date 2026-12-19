@@ -2,8 +2,6 @@ import { useCallback, useEffect, useState } from 'react';
 import { AlertCircle, Monitor, Moon, Sun } from 'lucide-react';
 import { CardPaymentCalculator } from './components/CardPaymentCalculator';
 import { Header } from './components/Header';
-import { RatesTable } from './components/RatesTable';
-import { SourcesFooter } from './components/SourcesFooter';
 import type { FxRatesResponse, RatesResponse } from './types/rates';
 import {
   getLatestStoredRatesFallback,
@@ -165,14 +163,13 @@ export default function App() {
       <main className="max-w-[800px] mx-auto px-4 sm:px-6 py-8 sm:py-12 space-y-6">
         <CardPaymentCalculator
           banks={banks}
+          sources={data?.sources ?? []}
           fxData={fxData}
           isBanksLoading={isLoading}
           isFxLoading={isFxLoading}
           fxError={fxError}
           onRetryFx={() => loadFxRates(true)}
         />
-
-        <SourcesFooter sources={data?.sources ?? []} />
       </main>
     </div>
   );

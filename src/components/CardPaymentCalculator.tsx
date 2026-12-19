@@ -1,6 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import { AlertCircle, CornerDownRight, ExternalLink, RotateCcw } from 'lucide-react';
-import type { BankId, BankRate, CardNetwork, FxRatesResponse } from '../types/rates';
+import type {
+  BankId,
+  BankRate,
+  CardNetwork,
+  FxRatesResponse,
+  GroundingSource,
+} from '../types/rates';
 import {
   calculateCardPayment,
   CARD_NETWORKS,
@@ -11,6 +17,7 @@ import { SelectDropdown, type SelectOption } from './SelectDropdown';
 
 interface CardPaymentCalculatorProps {
   banks: BankRate[];
+  sources: GroundingSource[];
   fxData: FxRatesResponse | null;
   isBanksLoading: boolean;
   isFxLoading: boolean;
@@ -38,6 +45,16 @@ function formatCleanPct(pct: number): string {
   return Number(pct.toFixed(2)).toString();
 }
 
+function formatShortDate(raw: string | null | undefined): string | null {
+  if (!raw || /^unavailable$/i.test(raw.trim())) return null;
+  const match = raw.trim().match(/^(\d{1,2})\s+([A-Za-z]{3})\s+(\d{2,4})/);
+  if (match) {
+    const yy = match[3].length === 4 ? match[3].slice(2) : match[3];
+    return `${match[1]} ${match[2]} ${yy}`;
+  }
+  return raw.trim();
+}
+
 function sanitizeDecimalInput(raw: string): string {
   const stripped = raw.replace(/[^0-9.]/g, '');
   const firstDot = stripped.indexOf('.');
@@ -47,6 +64,7 @@ function sanitizeDecimalInput(raw: string): string {
 
 export function CardPaymentCalculator({
   banks,
+  sources,
   fxData,
   isBanksLoading,
   isFxLoading,
@@ -113,6 +131,15 @@ export function CardPaymentCalculator({
   }, [currency, activeRates]);
 
   const selectedBank = banks.find((b) => b.id === selectedBankId) ?? banks[0] ?? null;
+
+  const selectedBankSource = useMemo(() => {
+    if (!selectedBank) return null;
+    return (
+      sources.find((s) =>
+        s.title.toLowerCase().startsWith(selectedBank.name.toLowerCase())
+      ) ?? null
+    );
+  }, [sources, selectedBank]);
 
   const parsedAmount = useMemo(() => {
     if (!amountInput.trim()) return null;
@@ -232,15 +259,37 @@ export function CardPaymentCalculator({
         )}
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-        <SelectDropdown
-          id="calc-bank"
-          label="Bank"
-          value={selectedBankId}
-          options={bankOptions}
-          onChange={setSelectedBankId}
-          placeholder="Select bank"
-        />
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 items-start">
+        <div className="space-y-1.5">
+          <SelectDropdown
+            id="calc-bank"
+            label="Bank"
+            value={selectedBankId}
+            options={bankOptions}
+            onChange={setSelectedBankId}
+            placeholder="Select bank"
+          />
+
+          {selectedBank && (() => {
+            const shortDate = formatShortDate(selectedBank.effectiveDate);
+            return (
+              <div className="flex items-center justify-between gap-1.5 text-[11px] text-slate-500 dark:text-slate-400 px-0.5">
+                <span className="truncate tabular-nums">
+                  FX rate circular{shortDate ? ` · ${shortDate}` : ''}
+                </span>
+                <a
+                  href={selectedBankSource?.uri ?? selectedBank.officialRateUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 font-medium text-emerald-700 dark:text-emerald-400 hover:underline shrink-0"
+                >
+                  <span>{selectedBank.name}</span>
+                  <ExternalLink className="w-3 h-3" aria-hidden="true" />
+                </a>
+              </div>
+            );
+          })()}
+        </div>
 
         <SelectDropdown
           id="calc-network"

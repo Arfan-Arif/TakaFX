@@ -915,6 +915,7 @@ async function fetchBracBankRate(): Promise<{ rate: BankRate; pdfUrl?: string }>
   let newestIso = '';
 
   for (const pageUrl of [
+    'https://www.bracbank.com/en/page/money-exchange-rate',
     'https://www.bracbank.com/en/page/rates-money-market',
     'https://www.bracbank.com/treasury',
     'https://www.bracbank.com/en',
@@ -930,7 +931,9 @@ async function fetchBracBankRate(): Promise<{ rate: BankRate; pdfUrl?: string }>
       ].map((m) => m[0]);
 
       for (const candidate of matches) {
-        const dateMatch = candidate.match(/Daily_Exchange_Rate_as_on_(\d{1,2}_[A-Za-z]+_\d{4})/i);
+        const dateMatch = candidate.match(
+          /Daily_Exchange_Rate_as_on_(\d{1,2}_[A-Za-z]+_\d{4}|[A-Za-z]+_\d{1,2},?_\d{4})/i
+        );
         const isoDate = toIsoDateKey(dateMatch?.[1]) ?? '';
         if (!pdfUrl || (isoDate && isoDate > newestIso)) {
           pdfUrl = candidate;
