@@ -1081,9 +1081,34 @@ async function getPrimeIndex(forceRefresh = false): Promise<ArchivePdfEntry[]> {
   }
 
   const meta = TARGET_BANKS[5];
-  const res = await fetchWithTimeout(meta.officialRateUrl);
-  if (!res.ok) throw new Error(`Prime Bank page returned ${res.status}`);
-  const html = await res.text();
+  let html = '';
+
+  try {
+    const res = await fetchWithTimeout(meta.officialRateUrl, 12000, {
+      'User-Agent': 'curl/8.5.0',
+      Accept: '*/*',
+    });
+    if (res.ok) {
+      const text = await res.text();
+      if (!/\/TSPD\/|bobcmn|failureConfig|One moment, please\.\.\./i.test(text)) {
+        html = text;
+      }
+    }
+  } catch {
+    // fallback to curl below
+  }
+
+  if (!html) {
+    const { stdout } = await execFileAsync(
+      'curl',
+      ['-sSL', '--http1.1', '-m', '15', meta.officialRateUrl],
+      { maxBuffer: 4 * 1024 * 1024 }
+    );
+    if (/\/TSPD\/|bobcmn|failureConfig|One moment, please\.\.\./i.test(stdout)) {
+      throw new Error('Prime Bank page blocked by bot challenge');
+    }
+    html = stdout;
+  }
 
   const items: ArchivePdfEntry[] = [];
   const seen = new Set<string>();
@@ -1104,6 +1129,16 @@ async function getPrimeIndex(forceRefresh = false): Promise<ArchivePdfEntry[]> {
         revised: /revised/i.test(decoded),
       });
     }
+  }
+
+  items.sort((a, b) => {
+    const cmp = b.isoDate.localeCompare(a.isoDate);
+    if (cmp !== 0) return cmp;
+    return Number(Boolean(b.revised)) - Number(Boolean(a.revised));
+  });
+
+  if (items.length === 0) {
+    throw new Error('Prime Bank rate sheet PDF links not found');
   }
 
   primeIndexCache = {
@@ -1137,7 +1172,17 @@ async function fetchPrimeBankRate(
   let circularNo = '';
 
   if (pdfUrl) {
-    const rows = await extractPdfRows(pdfUrl);
+    let rows: string[];
+    try {
+      rows = await extractPdfRows(pdfUrl);
+    } catch {
+      const pdfRes = await execFileAsync(
+        'curl',
+        ['-sSL', '--http1.1', '-m', '25', pdfUrl],
+        { encoding: 'buffer', maxBuffer: 8 * 1024 * 1024 }
+      );
+      rows = await extractPdfRowsFromBuffer(new Uint8Array(pdfRes.stdout));
+    }
     for (let i = 0; i < rows.length; i++) {
       const row = rows[i];
 
